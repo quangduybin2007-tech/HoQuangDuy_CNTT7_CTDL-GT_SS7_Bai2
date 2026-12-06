@@ -1,94 +1,133 @@
-# Phân tích và thiết kế: sao kê MB Bank
+# Phân tích và thiết kế: minigame Shopee
 
 ## 1. Input / Output
 
 | Chức năng | Dữ liệu nhập (kiểu) | Kết quả in ra khi hợp lệ | Thông báo trong các bẫy |
 |---|---|---|---|
-| 1. Xem sao kê gần nhất | `k`: int dương; `txs`: list giao dịch | Mỗi dòng: `<mã> \| <nội dung> \| <+/-tiền>`; mới nhất trước | k lớn hơn độ dài: in tất cả; lịch sử rỗng: không in giao dịch; k sai: `Lỗi: Số giao dịch phải là số nguyên dương` |
-| 2. Ghi giao dịch | `content`: str; `amount_text`: str biểu diễn số nguyên khác 0 | `Đã ghi MB006: -45.000đ.`; mã sinh theo số thứ tự, thêm vào cuối | Nội dung rỗng hoặc toàn khoảng trắng: `Lỗi: Nội dung không được để trống`; số tiền 0, -0, 1.5, chữ, dấu đứng riêng: `Lỗi: Số tiền phải là số nguyên khác 0 (âm là tiền ra)`; lịch sử giữ nguyên |
-| 3. Quan sát dung lượng list | `n`: int từ 1 đến 100 | Bảng số phần tử và `sys.getsizeof` (byte), gồm mốc 0 và các lần dung lượng thay đổi | `Lỗi: Số phần tử phải là số nguyên từ 1 đến 100`; số đo lấy từ máy chạy, không cố định theo đề |
-| 4. Đo bản cũ và bản mới | `sizes`: tuple các số nguyên dương, mặc định menu là 20.000, 40.000, 80.000; `number`: int dương | Bảng n, thời gian bản cũ (ms), thời gian bản mới (ms) | 300.000 giao dịch: bản mới phải hoàn thành trong 1 giây; không in số liệu giả định |
-| 5. Thoát | Lựa chọn `5` (str) | `Cảm ơn quý khách đã sử dụng MB Bank!` | Menu sai: `Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5.`; quay lại menu |
+| 1. Ghi lượt tham gia | Mã người dùng (`str`, chuyển sang `int` từ 0 đến 999999) | Đã ghi lượt của 000999. Tổng 9 lượt. | Lỗi: Mã người dùng phải là số từ 0 đến 999999 (mã âm, vượt giới hạn, chứa chữ hoặc trống). Mã 0 và 999999 hợp lệ; 000003 được lưu thành 3. |
+| 2. Danh sách người chơi | List lượt (`list[int]`), lựa chọn giải pháp (`str`: 1 hoặc 2) | 5 người chơi: 100245, 532001, 777777, 000003, 888120 | Mã trùng chỉ xuất hiện một lần, giữ thứ tự lượt đầu; list rỗng trả `[]` và in `0 người chơi: `. Chỉ hiển thị tối đa 10 mã đầu. Menu phụ sai: Lựa chọn không hợp lệ. |
+| 3. Số lượt của một người | Mã người dùng (`str`, chuyển sang `int`) | 100245 đã lắc 3 lượt. | Mã không có trong list: 0 lượt. Mã sai: Lỗi: Mã người dùng phải là số từ 0 đến 999999 |
+| 4. Đo so sánh hai giải pháp | Không nhập thêm; kích thước 2000, 4000, 8000 | Bảng n, thời gian giải pháp 1 và giải pháp 2 (ms) | Số đo phụ thuộc môi trường thực thi. Giải pháp 2 phải xử lý 300.000 lượt trong 1 giây. |
+| 5. Thoát | Lựa chọn `"5"` | Đã khóa minigame. Tạm biệt! | Menu chính sai: Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5. |
 
-Mỗi giao dịch có dạng `[mã: str, nội dung: str, số tiền: int]`. Tiền ra mang dấu âm, tiền vào mang dấu dương. `latest_first` trả về list mới chứa tối đa k giao dịch, không sửa lịch sử. `add_tx` trả về giao dịch vừa thêm hoặc phát sinh ValueError trước khi sửa list. `capacity_steps` trả về list các tuple `(int, int)`; `benchmark` trả về list tuple `(n, ms_cũ, ms_mới)` với thời gian kiểu float. Các hàm nghiệp vụ không đọc hoặc in dữ liệu trực tiếp.
+Các hàm nghiệp vụ:
+
+- `make_turns()` trả bản sao list 8 lượt mẫu; `make_big_turns(n)` trả list n lượt giả lập.
+- `add_turn(turns, text)` kiểm tra chuỗi mã, thêm số nguyên vào cuối list và trả mã đó; sai thì phát sinh `ValueError`, không thay đổi list.
+- `unique_v1(turns)` và `unique_v2(turns)` nhận `list[int]` hợp lệ, trả list mới gồm các mã khác nhau theo thứ tự xuất hiện lần đầu, rỗng trả `[]`.
+- `count_turns(turns, user)` nhận list lượt và mã số nguyên, trả số lần xuất hiện (`int`), không có trả 0.
+- `benchmark(sizes, number=1)` nhận các kích thước và số lần đo dương, trả list các tuple `(n, ms1, ms2)`. Mỗi thời gian là số thực tính bằng ms cho một lần gọi trung bình.
 
 ## 2. Luồng chương trình
 
 ```text
-Khởi tạo txs bằng make_txs()
-Lặp:
-    Hiển thị menu và nhận lựa chọn
-    Nếu chọn 1:
-        Đọc k, kiểm tra k là số nguyên dương
-        Lấy latest_first(txs, k), in từng giao dịch
-    Nếu chọn 2:
-        Đọc nội dung và số tiền
-        Gọi add_tx(txs, content, amount_text)
-        In thông báo thành công
-    Nếu chọn 3:
-        Đọc n, kiểm tra 1 <= n <= 100
-        Gọi capacity_steps(n), in bảng mốc dung lượng
-    Nếu chọn 4:
-        Gọi benchmark((20000, 40000, 80000))
-        In bảng thời gian của hai cách
-    Nếu chọn 5:
-        In lời cảm ơn, thoát vòng lặp
-    Nếu lựa chọn khác:
-        In thông báo menu không hợp lệ
-    Nếu phát sinh ValueError:
-        In "Lỗi: " + thông báo, tiếp tục vòng lặp
+turns ← make_turns()
+Lặp cho đến khi thoát:
+    Hiển thị menu và đọc lựa chọn
+    Thử:
+        Nếu chọn 1:
+            Nhập mã, gọi add_turn, in mã 6 chữ số và tổng lượt
+        Nếu chọn 2:
+            Nhập giải pháp 1 hoặc 2
+            Gọi unique_v1 hoặc unique_v2 tương ứng
+            In số người chơi và tối đa 10 mã đầu
+            Nếu lựa chọn sai: in thông báo menu phụ
+        Nếu chọn 3:
+            Nhập và kiểm tra mã bằng parse_user
+            Gọi count_turns, in số lượt
+        Nếu chọn 4:
+            Gọi benchmark với 2000, 4000, 8000
+            In bảng thời gian
+        Nếu chọn 5:
+            In lời chào và kết thúc vòng lặp
+        Nếu lựa chọn khác: in thông báo menu chính
+    Nếu gặp ValueError: in "Lỗi: " kèm nội dung lỗi
+    Nếu kết thúc luồng nhập hoặc Ctrl+C: thoát
 ```
 
-Ví dụ sao kê: `[MB001, MB002, MB003, MB004, MB005]`, k = 3. Duyệt chỉ số 4, 3, 2, lần lượt append vào kết quả: `[MB005]`, `[MB005, MB004]`, `[MB005, MB004, MB003]`. Danh sách gốc giữ nguyên.
+## 3. Hai giải pháp
 
-## 3. insert(0) và đọc từ cuối
+### Giải pháp 1
 
-Bản cũ thêm từng giao dịch vào đầu list kết quả. Khi list đang có i phần tử, `insert(0, ...)` phải dịch i tham chiếu sang phải. Tổng số tham chiếu bị dịch là:
+**Ý tưởng:** Duyệt từng lượt từ đầu đến cuối. Với mỗi mã, dò trong list kết quả; nếu chưa có thì thêm vào cuối. Cách này giữ nguyên thứ tự nhưng mỗi lần dò có thể phải xét tất cả mã đã ghi nhận.
 
-`0 + 1 + ... + (n - 1) = n(n - 1) / 2`.
+**Mã giả:**
 
-| n | Số tham chiếu bị dịch (chỉ tính dịch do chèn đầu) |
-|---:|---:|
-| 20.000 | 199.990.000 |
-| 40.000 | 799.980.000 |
-| 80.000 | 3.199.960.000 |
+```text
+result ← list rỗng
+Cho mỗi user trong turns:
+    Nếu user chưa có trong result:
+        Thêm user vào cuối result
+Trả về result
+```
 
-Bản mới đọc theo chỉ số từ cuối và append vào list kết quả. Không dịch các phần tử đã ghi; khi list kết quả hết chỗ, cấp phát lại có thể phải sao chép tham chiếu. Mỗi append có chi phí trung bình phân bổ O(1).
+**Trường hợp xấu nhất:** Khi tất cả n mã khác nhau (với n không vượt số mã có thể có), số lần kiểm tra bằng 0 + 1 + ... + (n - 1) = n(n - 1)/2. Với 8.000 mã khác nhau, con số này là 31.996.000. Thời gian O(n²); tổng quát O(n min(n, M)) với M là kích thước miền mã. Bộ nhớ phụ ngoài list kết quả O(1); list kết quả O(u), u là số mã khác nhau.
 
-| Cách | Thời gian | Bộ nhớ kết quả | Bộ nhớ phụ ngoài kết quả |
-|---|---|---|---|
-| statement_slow | O(n²) | O(n) | O(1) |
-| latest_first (k = n) | O(n) | O(n) | O(1) |
-| latest_first (k bất kỳ) | O(min(k, n)) | O(min(k, n)) | O(1) |
+### Giải pháp 2
 
-Các đánh giá bộ nhớ trên tính theo số tham chiếu và không tính bản sao tạm có thể phát sinh bên trong bộ cấp phát list. Tổng bộ nhớ bổ sung kể cả kết quả là O(n) hoặc O(min(k,n)).
+**Ý tưởng:** Mã người dùng là số nguyên trong miền 0–999999 nên có thể dùng chính mã làm chỉ số của list `seen` gồm 1.000.000 ô Boolean. Khi gặp mã chưa đánh dấu, đánh dấu True rồi thêm mã vào kết quả. Không cần dò list kết quả và không cần sắp xếp.
 
-Phiên bản Python, máy đo: 3.13.5, Linux x86_64, AMD EPYC 9V74 80-Core Processor (môi trường kiểm thử, không phải máy cá nhân người học).
+**Mã giả:**
 
-Phương pháp đo: dùng `timeit.timeit` với `number=3`, tạo lịch sử trước khi đo, lấy tổng thời gian chia 3 và đổi sang ms. Tỉ lệ trong ngoặc là thời gian so với dòng trước.
+```text
+Nếu turns rỗng: trả list rỗng
+seen ← list M phần tử False
+result ← list rỗng
+Cho mỗi user trong turns:
+    Nếu seen[user] là False:
+        seen[user] ← True
+        Thêm user vào cuối result
+Trả về result
+```
 
-| n | insert(0) (ms) | Đọc từ cuối (ms) |
+**Minh họa trên 8 lượt mẫu (chung cho hai giải pháp):**
+
+```text
+100245 → 532001 → 100245 → 777777 → 532001 → 100245 → 000003 → 888120
+  giữ      giữ       bỏ       giữ       bỏ       bỏ       giữ      giữ
+                         ↓
+100245 → 532001 → 777777 → 000003 → 888120
+```
+
+| Lượt | Mã | GP1: dò trong result | GP2: seen[user] trước khi xét | Kết quả sau lượt |
+|---:|---|---|---|---|
+| 1 | 100245 | Chưa có | False → True | [100245] |
+| 2 | 532001 | Chưa có | False → True | [100245, 532001] |
+| 3 | 100245 | Đã có | True | [100245, 532001] |
+| 4 | 777777 | Chưa có | False → True | [100245, 532001, 777777] |
+| 5 | 532001 | Đã có | True | [100245, 532001, 777777] |
+| 6 | 100245 | Đã có | True | [100245, 532001, 777777] |
+| 7 | 000003 | Chưa có | False → True | [100245, 532001, 777777, 3] |
+| 8 | 888120 | Chưa có | False → True | [100245, 532001, 777777, 3, 888120] |
+
+GP1 thực hiện 14 phép kiểm tra phần tử trên ví dụ (0 + 1 + 1 + 2 + 2 + 1 + 3 + 4). GP2 thực hiện 8 lần đọc ô đánh dấu và 5 lần ghi True, sau khi khởi tạo M ô. Cả hai trả list mới và không sửa turns.
+
+## 4. So sánh
+
+Quy ước: n là số lượt, u là số người chơi khác nhau (u ≤ min(n, M)), M = 1.000.000.
+
+| Tiêu chí | Giải pháp 1 | Giải pháp 2 |
 |---|---|---|
-| 20.000 | 60.456 | 0.516 |
-| 40.000 | 185.174 (x3.06) | 1.329 (x2.58) |
-| 80.000 | 745.223 (x4.02) | 3.034 (x2.28) |
+| Tốc độ (Big-O, số đo) | O(n²) khi mọi mã khác nhau; 143,272 ms tại 8.000 lượt | O(M + n), gồm cả khởi tạo bảng; 0,914 ms tại 8.000 lượt |
+| Bộ nhớ phụ (getsizeof) | O(1) ngoài kết quả; O(u) nếu tính cả kết quả | O(M) ngoài kết quả; bảng đánh dấu 8.000.056 byte; O(M + u) nếu tính cả kết quả |
+| Độ dễ đọc | Dễ hiểu nhờ kiểm tra `in` | Dễ hiểu khi biết mã được dùng làm chỉ số |
+| Dễ bảo trì | Không phụ thuộc miền mã, nhưng khó đáp ứng tải lớn | Cần duy trì MAX_ID và kiểm tra mã hợp lệ ở đầu vào |
+| Phù hợp đợt 12.12 | Không phù hợp với lượng lượt và số người chơi lớn | Phù hợp với miền mã cố định và yêu cầu tốc độ |
 
-Nhận xét: Khi n gấp đôi, bản cũ tăng khoảng 3.06 và 4.02 lần; bản mới tăng khoảng 2.58 và 2.28 lần. Xu hướng phù hợp với O(n²) và O(n), nhưng tỉ lệ đo không nhất thiết đúng 4 và 2. Thời gian thực tế còn phụ thuộc CPU, tải hệ thống, bộ nhớ và phiên bản Python. Chọn latest_first cho sao kê vì đáp ứng nhu cầu hiển thị nhanh và không sửa lịch sử. Thử 300.000 giao dịch: 0.016297 giây, dưới 1 giây; giao dịch đầu MB300000, cuối MB000001.
+Phiên bản Python, máy đo: CPython 3.13.5, Linux x86_64, AMD EPYC 9V74. Đây là môi trường kiểm thử, không phải máy cá nhân của người học.
 
-## 4. Mốc dung lượng list (n = 40)
+Dùng `benchmark((2000, 4000, 8000), number=3)`; `timeit` đo tổng 3 lần gọi rồi chia 3 và đổi sang ms. Dữ liệu tạo ngoài phần đo; GP2 được tính cả chi phí khởi tạo list đánh dấu mỗi lần.
 
-| Số phần tử | getsizeof (byte) | Tăng thêm |
-|---|---|---|
-| 0 | 56 | — |
-| 1 | 88 | +32 |
-| 5 | 120 | +32 |
-| 9 | 184 | +64 |
-| 17 | 248 | +64 |
-| 25 | 312 | +64 |
-| 33 | 376 | +64 |
+| n | Giải pháp 1 (ms) | Giải pháp 2 (ms) |
+|---|---:|---:|
+| 2.000 | 8,658 | 0,940 |
+| 4.000 | 29,486 | 1,006 |
+| 8.000 | 143,272 | 0,914 |
 
-Vì sao append tính trung bình vẫn nhanh:
+Khi n gấp đôi, GP1 tăng khoảng 3,41 và 4,86 lần. GP2 gần như không đổi với n nhỏ vì phần khởi tạo M ô chiếm đáng kể; số đo cũng chịu ảnh hưởng của hệ thống. Với M cố định và n tăng lớn, phần duyệt tăng tuyến tính. Không kết luận độ phức tạp chỉ từ một phép đo.
 
-Python cấp phát dư chỗ cho list để không phải mở rộng mỗi khi thêm phần tử. Khi còn chỗ trống, append chỉ ghi một tham chiếu và tăng độ dài, chi phí O(1). Khi hết chỗ, Python có thể cấp phát vùng lớn hơn và sao chép các tham chiếu cũ, chi phí xấu nhất O(n). Do dung lượng tăng theo từng nấc, tổng chi phí của n lần append là O(n), nên chi phí trung bình phân bổ mỗi lần là O(1). `sys.getsizeof` đo kích thước trực tiếp của đối tượng list (gồm vùng chứa tham chiếu), không cộng kích thước của từng đối tượng được tham chiếu; thay đổi kích thước không chứng minh rằng địa chỉ vùng nhớ luôn thay đổi. Bảng được lấy bằng phép đo trên môi trường ghi ở mục 3.
+Bộ nhớ đo bằng `sys.getsizeof([False] * 1000000)` là 8.000.056 byte (xấp xỉ 7,63 MiB). Đây là kích thước trực tiếp của list đánh dấu, không phải tổng bộ nhớ cả chương trình. Các ô tham chiếu tới đối tượng Boolean dùng chung, không tạo một triệu đối tượng Boolean riêng. List kết quả được cấp phát riêng.
 
-Kiểm tra: 6 nhóm kiểm thử độc lập (đọc từ cuối, 300.000 giao dịch, ghi và xác thực, mốc dung lượng, benchmark, menu) đều đạt. Đã đối chiếu nội dung kiem_tra.py trên GitHub và chạy lại 6 nhóm kiểm thử độc lập; chưa chạy trực tiếp tệp chính thức. Cần tải tệp chính thức, giữ nguyên và chạy lại trên máy cá nhân. Đây là bản tham khảo; đề bài yêu cầu AI-0.
+Lựa chọn và lý do: Chọn giải pháp 2 cho lô lớn vì truy cập trực tiếp theo chỉ số tránh việc dò lại các mã đã gặp. Tuy tốn khoảng 8 MB cho bảng đánh dấu, miền mã cố định giúp dự đoán được chi phí này. Trên môi trường kiểm thử, 300.000 lượt được lọc thành 150.001 người chơi trong 0,045983 giây, dưới 1 giây. Hai giải pháp vẫn được giữ để người dùng so sánh.
+
+Kiểm thử độc lập: đạt 7 nhóm điều kiện (hai giải pháp trên dữ liệu mẫu, mã biên và cấm dict/set, 200 bộ ngẫu nhiên và list rỗng, 300.000 lượt, ghi/đếm và dữ liệu sai, benchmark, CLI). Không chạy trực tiếp tệp kiem_tra.py gốc vì môi trường không tải được tệp bằng mạng. Cần chạy lại tệp gốc và đo trên máy cá nhân. Đề quy định AI-0; đây là tài liệu tham khảo để học và tự triển khai.

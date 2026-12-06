@@ -1,62 +1,55 @@
-import sys
-from sao_ke import make_txs, money, add_tx, latest_first, capacity_steps, benchmark
+from lac_xu import make_turns, add_turn, unique_v1, unique_v2, count_turns, benchmark, parse_user
 
-SIZES = (20000, 40000, 80000)
+SIZES = (2000, 4000, 8000)
 
 
 def show_menu():
     print()
-    print("===== MB BANK - SAO KÊ TÀI KHOẢN =====")
-    print("1. Xem sao kê gần nhất")
-    print("2. Ghi giao dịch")
-    print("3. Quan sát dung lượng list")
-    print("4. Đo bản cũ và bản mới")
+    print("===== SHOPEE - MINIGAME LẮC XU =====")
+    print("1. Ghi lượt tham gia")
+    print("2. Danh sách người chơi")
+    print("3. Số lượt của một người")
+    print("4. Đo so sánh hai giải pháp")
     print("5. Thoát")
 
 
-def read_positive(prompt, message, upper=None):
-    try:
-        value = int(input(prompt))
-    except ValueError:
-        raise ValueError(message) from None
-    if value < 1 or (upper is not None and value > upper):
-        raise ValueError(message)
-    return value
-
-
 def main():
-    txs = make_txs()
+    turns = make_turns()
     while True:
         show_menu()
         try:
             choice = input("Chọn chức năng (1-5): ").strip()
             if choice == "1":
-                k = read_positive("Số giao dịch: ", "Số giao dịch phải là số nguyên dương")
-                for code, content, amount in latest_first(txs, k):
-                    print(f"{code} | {content} | {money(amount)}")
+                user = add_turn(turns, input("Mã người dùng: "))
+                print(f"Đã ghi lượt của {user:06d}. Tổng {len(turns)} lượt.")
             elif choice == "2":
-                content = input("Nội dung: ")
-                amount_text = input("Số tiền (âm là tiền ra): ")
-                code, _, amount = add_tx(txs, content, amount_text)
-                print(f"Đã ghi {code}: {money(amount)}.")
+                print("1. Giải pháp 1  2. Giải pháp 2")
+                method = input("Chọn giải pháp: ").strip()
+                if method == "1":
+                    players = unique_v1(turns)
+                elif method == "2":
+                    players = unique_v2(turns)
+                else:
+                    print("Lựa chọn không hợp lệ.")
+                    continue
+                preview = ", ".join(f"{user:06d}" for user in players[:10])
+                print(f"{len(players)} người chơi: {preview}")
             elif choice == "3":
-                n = read_positive("Số phần tử: ", "Số phần tử phải là số nguyên từ 1 đến 100", 100)
-                print("số phần tử | getsizeof (byte)")
-                for count, byte_size in capacity_steps(n):
-                    print(f"{count} | {byte_size}")
+                user = parse_user(input("Mã người dùng: "))
+                print(f"{user:06d} đã lắc {count_turns(turns, user)} lượt.")
             elif choice == "4":
-                print("n | insert(0) (ms) | đọc từ cuối (ms)")
-                for n, slow_ms, fast_ms in benchmark(SIZES):
-                    print(f"{n} | {slow_ms:.2f} | {fast_ms:.2f}")
+                print("n | giải pháp 1 (ms) | giải pháp 2 (ms)")
+                for n, ms1, ms2 in benchmark(SIZES):
+                    print(f"{n} | {ms1:.2f} | {ms2:.2f}")
             elif choice == "5":
-                print("Cảm ơn quý khách đã sử dụng MB Bank!")
+                print("Đã khóa minigame. Tạm biệt!")
                 break
             else:
                 print("Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5.")
         except ValueError as error:
             print(f"Lỗi: {error}")
         except (EOFError, KeyboardInterrupt):
-            print("\nCảm ơn quý khách đã sử dụng MB Bank!")
+            print("\nĐã khóa minigame. Tạm biệt!")
             break
 
 
